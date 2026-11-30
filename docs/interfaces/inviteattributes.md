@@ -19,10 +19,12 @@
 - [full-name](inviteattributes.md#full-name)
 - [guest-updated-at](inviteattributes.md#guest-updated-at)
 - [is-presigned](inviteattributes.md#is-presigned)
+- [inviter-email](inviteattributes.md#inviter-email)
 - [notify-visitor](inviteattributes.md#notify-visitor)
 - [phone](inviteattributes.md#phone)
 - [private-notes](inviteattributes.md#private-notes)
 - [reminder-sent-at](inviteattributes.md#reminder-sent-at)
+- [secret-token](inviteattributes.md#secret-token)
 - [updated-at](inviteattributes.md#updated-at)
 - [user-data](inviteattributes.md#user-data)
 
@@ -166,6 +168,16 @@ ___
 
 ___
 
+### inviter-email
+
+• `Optional` **inviter-email**: `string` \| ``null``
+
+#### Defined in
+
+[resources/InviteResource.ts:50](https://github.com/envoy/envoy-integrations-sdk-nodejs/blob/410ee70/src/resources/InviteResource.ts#L50)
+
+___
+
 ### notify-visitor
 
 • `Optional` **notify-visitor**: `boolean`
@@ -203,6 +215,16 @@ ___
 #### Defined in
 
 [resources/InviteResource.ts:57](https://github.com/envoy/envoy-integrations-sdk-nodejs/blob/410ee70/src/resources/InviteResource.ts#L57)
+
+___
+
+### secret-token
+
+• `Optional` **secret-token**: `string`
+
+#### Defined in
+
+[resources/InviteResource.ts:61](https://github.com/envoy/envoy-integrations-sdk-nodejs/blob/410ee70/src/resources/InviteResource.ts#L61)
 
 ___
 
