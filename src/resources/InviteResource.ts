@@ -47,6 +47,7 @@ export interface InviteAttributes {
   'expected-arrival-time'?: string;
   'expected-departure-time'?: string;
   'full-name'?: string;
+  'inviter-email'?: string | null;
   'guest-updated-at'?: string;
   'is-presigned'?: boolean;
   'private-notes'?: string;
@@ -57,6 +58,7 @@ export interface InviteAttributes {
   attested?: boolean;
   'entry-signed-out-at'?: string;
   'reminder-sent-at'?: string;
+  'secret-token'?: string;
   phone?: string;
   'created-at'?: string;
   'updated-at'?: string;
