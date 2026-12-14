@@ -1,0 +1,7 @@
+# This is a empty stub for the environment
+# read the instructions at: https://envoycom.atlassian.net/wiki/spaces/EN/pages/3422355457/Application+Platform+Infrastructure
+# for details on how to build infrastructure for your application.
+# yaml-language-server: $schema=https://infra-app-platform-staging.envoy.ts.net/schemas/infrastructure-env.yaml
+
+# uncomment the following key and start adding infra_types
+# infrastructure:
