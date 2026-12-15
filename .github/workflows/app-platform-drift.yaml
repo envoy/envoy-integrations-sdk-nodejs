@@ -1,0 +1,90 @@
+# Template SHA 7b1b180eae8c773c71b8d526bf19b67bf40e566b
+name: App-Platform Drift Detector for deploy-config
+on:
+  workflow_dispatch:
+    inputs:
+      infraPipelineVersion:
+        description: Infrastructure Pipeline Version
+        type: string
+        default: latest
+        required: true
+  schedule:
+    - cron: 0 15 * * 1-5
+permissions:
+  contents: read
+jobs:
+  verifyInputs:
+    runs-on: ubuntu-latest
+    name: Checkout version
+    steps:
+      - name: Mint envoy-ci-app token (infra-app-platform read)
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.ENVOY_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ENVOY_CI_APP_PRIVATE_KEY }}
+          owner: envoy
+          repositories: infra-app-platform
+          permission-contents: read
+      - name: validate version
+        uses: envoy/infra-app-platform/.github/actions/pipelineValidate@main
+        id: validatePipelineVersion
+        with:
+          gh_token: ${{ steps.app-token.outputs.token }}
+          infraPipelineVersion: ${{ inputs.infraPipelineVersion }}
+          slackBotToken: ${{ secrets.slack_bot_token }}
+      - name: Add Random Waiting Time
+        shell: bash
+        run: |
+          # waiting 1-10 seconds randomly
+          wait_time=$(awk 'BEGIN{srand();print int(rand()*(10-1))+1 }')
+          echo "Sleeping:${wait_time}"
+          sleep "${wait_time}"
+    outputs:
+      pipelineVersion: ${{ steps.validatePipelineVersion.outputs.infraPipelineVersion }}
+      slackChannel: ${{ steps.validatePipelineVersion.outputs.slackChannel }}
+
+  runPipelines:
+    permissions:
+      id-token: write
+      contents: read
+      issues: write
+      pull-requests: write
+    strategy:
+      matrix:
+        environment: [staging, production, eu]
+      fail-fast: false
+    needs: verifyInputs
+    uses: envoy/infra-app-platform/.github/workflows/pipeline_action.yaml@main
+    with:
+      infraPipelineVersion: ${{ needs.verifyInputs.outputs.pipelineVersion }}
+      environment: ${{ matrix.environment }}
+      action: drift
+      configurationDir: deploy-config
+    secrets: inherit
+
+  PostFailure:
+    runs-on: ubuntu-latest
+    needs:
+      - runPipelines
+      - verifyInputs
+    if: failure()
+    steps:
+      - name: Mint envoy-ci-app token (infra-app-platform read)
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.ENVOY_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ENVOY_CI_APP_PRIVATE_KEY }}
+          owner: envoy
+          repositories: infra-app-platform
+          permission-contents: read
+      - name: Post Message
+        if: always()
+        uses: envoy/infra-app-platform/.github/actions/postMessage@main
+        id: postMessage
+        with:
+          gh_token: ${{ steps.app-token.outputs.token }}
+          infraPipelineVersion: ${{ inputs.infraPipelineVersion }}
+          slackBotToken: ${{ secrets.slack_bot_token }}
+          slackChannel: ${{ needs.verifyInputs.outputs.slackChannel }}
