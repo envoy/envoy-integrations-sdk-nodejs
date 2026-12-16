@@ -8,12 +8,19 @@ on:
         required: false
         default: ''
 
+concurrency:
+  # RC runs one at a time. Releases (package.yaml) join no group, so nothing can cancel a release; the latest fix-up
+  # below is safe whenever a release lands.
+  group: npm-publish-rc-${{ github.repository }}
+  cancel-in-progress: false
 jobs:
   publish-rc:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write # signs the provenance attestation
+      attestations: write # stores it with GitHub
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -41,35 +48,82 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.ENVOYBOT_PERSONAL_ACCESS_TOKEN }}
 
+      # The suffix comes through env and must be letters, digits, dots and hyphens, and the result must be an
+      # rc pre-release of package.json's version, so the input can neither run code nor pick a release version.
       - name: Generate RC version
         id: rc-version
+        env:
+          RC_SUFFIX_INPUT: ${{ github.event.inputs.rc_suffix }}
         run: |
           BASE_VERSION=$(node -p "require('./package.json').version")
           PACKAGE_NAME=$(node -p "require('./package.json').name")
-          if [ -z "${{ github.event.inputs.rc_suffix }}" ]; then
-            SHORT_SHA=$(git rev-parse --short HEAD)
-            RC_SUFFIX="${SHORT_SHA}"
+          if [ -z "$RC_SUFFIX_INPUT" ]; then
+            RC_SUFFIX=$(git rev-parse --short HEAD)
+          elif [[ "$RC_SUFFIX_INPUT" =~ ^[0-9A-Za-z.-]+$ ]]; then
+            RC_SUFFIX="$RC_SUFFIX_INPUT"
           else
-            RC_SUFFIX="${{ github.event.inputs.rc_suffix }}"
+            echo "::error::The RC suffix may contain only letters, digits, dots and hyphens."
+            exit 1
           fi
           RC_VERSION="${BASE_VERSION}-rc.${RC_SUFFIX}"
-          echo "version=${RC_VERSION}" >> $GITHUB_OUTPUT
+          if ! [[ "$RC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9A-Za-z.-]+$ ]]; then
+            echo "::error::$RC_VERSION is not an rc pre-release version."
+            exit 1
+          fi
+          echo "version=${RC_VERSION}" >> "$GITHUB_OUTPUT"
           echo "📦 Publishing: ${PACKAGE_NAME}@${RC_VERSION}"
 
       - name: Update package.json version
-        run: npm version ${{ steps.rc-version.outputs.version }} --no-git-tag-version
+        env:
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
+        run: npm version "$RC_VERSION" --no-git-tag-version
 
       - name: Compile TypeScript
         run: npm run compile
 
+      # Publishes the exact tarball it attests, so the release candidate carries signed build provenance.
+      - name: Pack the package
+        id: pack
+        run: |
+          npm run --if-present prepublishOnly
+          npm pack
+          echo "tarball=$PWD/$(node -p "const p = require('./package.json'); p.name.replace(/^@/, '').replace('/', '-') + '-' + p.version + '.tgz'")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the package
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.tarball }}
+
+      # Publishes under the rc dist-tag. If the registry still moves latest to this release candidate, latest goes to the
+      # highest published X.Y.Z release, read after the publish, so a release that landed meanwhile is never undone.
       - name: Publish to GitHub Packages (private)
-        run: npm publish --tag rc
+        run: |
+          PACKAGE_NAME=$(node -p "require('./package.json').name")
+          npm publish "$TARBALL" --tag rc
+          LATEST_AFTER=$(npm view "$PACKAGE_NAME" dist-tags.latest)
+          if [ "$LATEST_AFTER" = "$RC_VERSION" ]; then
+            HIGHEST_RELEASE=$(npm view "$PACKAGE_NAME" versions --json | node -e '
+              const versions = [].concat(JSON.parse(require("fs").readFileSync(0, "utf8")))
+                .filter((v) => /^\d+\.\d+\.\d+$/.test(v))
+                .sort((a, b) => a.split(".").map(Number).reduce((d, n, i) => d || n - b.split(".").map(Number)[i], 0))
+              console.log(versions.at(-1) ?? "")')
+            if [ -z "$HIGHEST_RELEASE" ]; then
+              echo "::error::Publishing the RC moved latest to it, and no release exists to move it back to. Fix latest by hand."
+              exit 1
+            fi
+            echo "::warning::Publishing the RC moved latest to $RC_VERSION. Moving it to $HIGHEST_RELEASE."
+            npm dist-tag add "$PACKAGE_NAME@$HIGHEST_RELEASE" latest
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
 
       - name: Summary
+        env:
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
         run: |
-          echo "✅ Successfully published RC version: ${{ steps.rc-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Successfully published RC version: $RC_VERSION" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "📦 Published to: GitHub Packages (private)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -77,10 +131,10 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Update package.json:" >> $GITHUB_STEP_SUMMARY
           echo '```json' >> $GITHUB_STEP_SUMMARY
-          echo '"@envoy/envoy-integrations-sdk": "${{ steps.rc-version.outputs.version }}"' >> $GITHUB_STEP_SUMMARY
+          echo "\"@envoy/envoy-integrations-sdk\": \"$RC_VERSION\"" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Or install directly:" >> $GITHUB_STEP_SUMMARY
           echo '```bash' >> $GITHUB_STEP_SUMMARY
-          echo "npm install @envoy/envoy-integrations-sdk@${{ steps.rc-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "npm install @envoy/envoy-integrations-sdk@$RC_VERSION" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
