@@ -2,10 +2,6 @@ name: Node.js Package
 on:
   release:
     types: [created]
-concurrency:
-  # One group with the other publish workflow, so a release and an RC never publish at the same time.
-  group: npm-publish-${{ github.repository }}
-  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
