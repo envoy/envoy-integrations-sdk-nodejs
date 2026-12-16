@@ -3,5 +3,11 @@
 # for details on how to build infrastructure for your application.
 # yaml-language-server: $schema=https://infra-app-platform-staging.envoy.ts.net/schemas/infrastructure-env.yaml
 
-# uncomment the following key and start adding infra_types
-# infrastructure:
+infrastructure:
+  codeartifact:
+    packages:
+      workflows: [.github/workflows/publish-codeartifact.yml]
+      allowed_refs: [refs/heads/master]
+      packages:
+        npm:
+          "@envoy": [envoy-integrations-sdk]
