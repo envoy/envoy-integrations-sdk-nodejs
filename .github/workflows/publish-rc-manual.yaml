@@ -43,23 +43,35 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.ENVOYBOT_PERSONAL_ACCESS_TOKEN }}
 
+      # The suffix comes through env and must be letters, digits, dots and hyphens, and the result must be an
+      # rc pre-release of package.json's version, so the input can neither run code nor pick a release version.
       - name: Generate RC version
         id: rc-version
+        env:
+          RC_SUFFIX_INPUT: ${{ github.event.inputs.rc_suffix }}
         run: |
           BASE_VERSION=$(node -p "require('./package.json').version")
           PACKAGE_NAME=$(node -p "require('./package.json').name")
-          if [ -z "${{ github.event.inputs.rc_suffix }}" ]; then
-            SHORT_SHA=$(git rev-parse --short HEAD)
-            RC_SUFFIX="${SHORT_SHA}"
+          if [ -z "$RC_SUFFIX_INPUT" ]; then
+            RC_SUFFIX=$(git rev-parse --short HEAD)
+          elif [[ "$RC_SUFFIX_INPUT" =~ ^[0-9A-Za-z.-]+$ ]]; then
+            RC_SUFFIX="$RC_SUFFIX_INPUT"
           else
-            RC_SUFFIX="${{ github.event.inputs.rc_suffix }}"
+            echo "::error::The RC suffix may contain only letters, digits, dots and hyphens."
+            exit 1
           fi
           RC_VERSION="${BASE_VERSION}-rc.${RC_SUFFIX}"
-          echo "version=${RC_VERSION}" >> $GITHUB_OUTPUT
+          if ! [[ "$RC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9A-Za-z.-]+$ ]]; then
+            echo "::error::$RC_VERSION is not an rc pre-release version."
+            exit 1
+          fi
+          echo "version=${RC_VERSION}" >> "$GITHUB_OUTPUT"
           echo "📦 Publishing: ${PACKAGE_NAME}@${RC_VERSION}"
 
       - name: Update package.json version
-        run: npm version ${{ steps.rc-version.outputs.version }} --no-git-tag-version
+        env:
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
+        run: npm version "$RC_VERSION" --no-git-tag-version
 
       - name: Compile TypeScript
         run: npm run compile
@@ -77,15 +89,27 @@ jobs:
         with:
           subject-path: ${{ steps.pack.outputs.tarball }}
 
+      # Publishes under the rc dist-tag. If the registry still moves latest to the release candidate, it is moved
+      # back, so installs without a version never get an RC.
       - name: Publish to GitHub Packages (private)
-        run: npm publish "$TARBALL" --tag rc
+        run: |
+          PACKAGE_NAME=$(node -p "require('./package.json').name")
+          LATEST_BEFORE=$(npm view "$PACKAGE_NAME" dist-tags.latest)
+          npm publish "$TARBALL" --tag rc
+          LATEST_AFTER=$(npm view "$PACKAGE_NAME" dist-tags.latest)
+          if [ -n "$LATEST_BEFORE" ] && [ "$LATEST_AFTER" != "$LATEST_BEFORE" ]; then
+            echo "::warning::Publishing the RC moved latest from $LATEST_BEFORE to $LATEST_AFTER. Moving it back."
+            npm dist-tag add "$PACKAGE_NAME@$LATEST_BEFORE" latest
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
 
       - name: Summary
+        env:
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
         run: |
-          echo "✅ Successfully published RC version: ${{ steps.rc-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Successfully published RC version: $RC_VERSION" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "📦 Published to: GitHub Packages (private)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -93,10 +117,10 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Update package.json:" >> $GITHUB_STEP_SUMMARY
           echo '```json' >> $GITHUB_STEP_SUMMARY
-          echo '"@envoy/envoy-integrations-sdk": "${{ steps.rc-version.outputs.version }}"' >> $GITHUB_STEP_SUMMARY
+          echo "\"@envoy/envoy-integrations-sdk\": \"$RC_VERSION\"" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Or install directly:" >> $GITHUB_STEP_SUMMARY
           echo '```bash' >> $GITHUB_STEP_SUMMARY
-          echo "npm install @envoy/envoy-integrations-sdk@${{ steps.rc-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "npm install @envoy/envoy-integrations-sdk@$RC_VERSION" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
