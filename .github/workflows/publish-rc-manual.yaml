@@ -8,6 +8,10 @@ on:
         required: false
         default: ''
 
+concurrency:
+  # One group with the other publish workflow, so a release and an RC never publish at the same time.
+  group: npm-publish-${{ github.repository }}
+  cancel-in-progress: false
 jobs:
   publish-rc:
     runs-on: ubuntu-latest
@@ -89,21 +93,26 @@ jobs:
         with:
           subject-path: ${{ steps.pack.outputs.tarball }}
 
-      # Publishes under the rc dist-tag. If the registry still moves latest to the release candidate, it is moved
-      # back, so installs without a version never get an RC.
+      # Publishes under the rc dist-tag. If the registry still moves latest to this release candidate, it is moved back
+      # to the release it named before, and only then: latest must now be this RC and before have been a plain X.Y.Z
+      # release, so a real release published in between is never undone.
       - name: Publish to GitHub Packages (private)
         run: |
           PACKAGE_NAME=$(node -p "require('./package.json').name")
           LATEST_BEFORE=$(npm view "$PACKAGE_NAME" dist-tags.latest)
           npm publish "$TARBALL" --tag rc
           LATEST_AFTER=$(npm view "$PACKAGE_NAME" dist-tags.latest)
-          if [ -n "$LATEST_BEFORE" ] && [ "$LATEST_AFTER" != "$LATEST_BEFORE" ]; then
+          if [ "$LATEST_AFTER" = "$RC_VERSION" ] && [[ "$LATEST_BEFORE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::warning::Publishing the RC moved latest from $LATEST_BEFORE to $LATEST_AFTER. Moving it back."
             npm dist-tag add "$PACKAGE_NAME@$LATEST_BEFORE" latest
+          elif [ "$LATEST_AFTER" = "$RC_VERSION" ]; then
+            echo "::error::Publishing the RC moved latest to it, and latest was not a release before ($LATEST_BEFORE). Fix latest by hand."
+            exit 1
           fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
+          RC_VERSION: ${{ steps.rc-version.outputs.version }}
 
       - name: Summary
         env:
