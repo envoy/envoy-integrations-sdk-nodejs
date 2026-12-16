@@ -1,4 +1,0 @@
-/deploy-config/.infra-app-platform.yaml @envoy/team-devops
-/.github/workflows/app-platform-drift.yaml @envoy/team-devops
-/.github/workflows/app-platform-preview.yaml @envoy/team-devops
-/.github/workflows/app-platform-update.yaml @envoy/team-devops
