@@ -45,16 +45,3 @@ jobs:
         if: ${{ !github.event.release.prerelease }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  codeartifact:
-    needs: build
-    if: ${{ !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Publish the release to CodeArtifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh workflow run publish-codeartifact.yml -R "$GITHUB_REPOSITORY" --ref master -f tag="$TAG"
