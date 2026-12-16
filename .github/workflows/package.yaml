@@ -13,6 +13,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # Releases only commits on the default branch. Without a tag ruleset anyone with write access can tag or release
+      # any commit, and the attestation would make that build look like a real release.
+      - name: Refuse commits that are not on the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --no-tags --quiet --unshallow origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          else
+            git fetch --no-tags --quiet origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
+          if ! git merge-base --is-ancestor "$(git rev-parse HEAD)" "refs/remotes/origin/$DEFAULT_BRANCH"; then
+            echo "::error title=Not on the default branch::$(git rev-parse HEAD) is not on $DEFAULT_BRANCH, so it is not released."
+            exit 1
+          fi
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
