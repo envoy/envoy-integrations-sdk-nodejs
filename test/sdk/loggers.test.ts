@@ -32,6 +32,7 @@ describe('envoyAxiosRequestLogger', () => {
         'X-API-Key': 'api-key-456',
         'api-key': 'brivo-key-789',
         Cookie: 'session=abc',
+        IntegrationLicense: 'gallagher-license-321',
       },
     });
 
@@ -39,6 +40,7 @@ describe('envoyAxiosRequestLogger', () => {
     expect(output).not.toContain('api-key-456');
     expect(output).not.toContain('brivo-key-789');
     expect(output).not.toContain('session=abc');
+    expect(output).not.toContain('gallagher-license-321');
   });
 
   it('redacts credentials when headers are an AxiosHeaders instance', () => {
@@ -63,12 +65,15 @@ describe('envoyAxiosRequestLogger', () => {
       headers: { Authorization: 'GGL-API-KEY secret' },
       auth: { username: 'svc-user', password: 'hunter2' },
     };
-    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const spy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
 
-    const returned = envoyAxiosRequestLogger(config);
+    try {
+      const returned = envoyAxiosRequestLogger(config);
 
-    expect(returned.headers?.Authorization).toBe('GGL-API-KEY secret');
-    expect(returned.auth?.password).toBe('hunter2');
-    jest.restoreAllMocks();
+      expect(returned.headers?.Authorization).toBe('GGL-API-KEY secret');
+      expect(returned.auth?.password).toBe('hunter2');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

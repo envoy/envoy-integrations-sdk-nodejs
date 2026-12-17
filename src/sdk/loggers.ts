@@ -13,6 +13,7 @@ const CREDENTIAL_HEADERS = new Set([
   'x-api-key',
   'api-key',
   'apikey',
+  'integrationlicense',
 ]);
 
 function redactHeaders(headers: unknown): Record<string, unknown> {
