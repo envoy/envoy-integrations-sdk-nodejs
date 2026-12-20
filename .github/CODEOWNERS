@@ -1,0 +1,2 @@
+# Integrations team owns everything by default. Rules below override it (last match wins).
+* @envoy/integrations_team
