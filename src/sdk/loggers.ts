@@ -2,6 +2,30 @@ import { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import chalk from 'chalk';
 import util from 'util';
 
+const REDACTED = '[REDACTED]';
+
+// Header names (lowercased) whose values are credentials and must never be logged.
+const CREDENTIAL_HEADERS = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'api-key',
+  'apikey',
+  'integrationlicense',
+]);
+
+function redactHeaders(headers: unknown): Record<string, unknown> {
+  const withToJSON = headers as { toJSON?: () => Record<string, unknown> };
+  const plain = typeof withToJSON?.toJSON === 'function' ? withToJSON.toJSON() : (headers as Record<string, unknown>);
+  const redacted: Record<string, unknown> = {};
+  Object.keys(plain).forEach((name) => {
+    redacted[name] = CREDENTIAL_HEADERS.has(name.toLowerCase()) ? REDACTED : plain[name];
+  });
+  return redacted;
+}
+
 function envoyAxiosRequestLogger(config: AxiosRequestConfig) {
   const { log } = console;
   log('---------------- Axios Request ----------------\n');
@@ -34,11 +58,11 @@ function envoyAxiosRequestLogger(config: AxiosRequestConfig) {
   }
 
   if (config?.headers) {
-    log(`${chalk.bold('Headers:')} ${util.inspect(config?.headers)}\n`);
+    log(`${chalk.bold('Headers:')} ${util.inspect(redactHeaders(config.headers))}\n`);
   }
 
   if (config?.auth) {
-    log(`${chalk.bold('Auth:')} ${util.inspect(config?.auth)}\n`);
+    log(`${chalk.bold('Auth:')} ${util.inspect({ ...config.auth, password: REDACTED })}\n`);
   }
 
   if (config?.params) {
