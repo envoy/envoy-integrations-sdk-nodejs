@@ -152,6 +152,7 @@ const { value } = await installStorage.setUnique('foo'); // creates and returns 
 const { value } = await installStorage.get<string>('foo'); // also gets the current value of foo
 const { value } = await installStorage.setUniqueNum('foo'); // creates and returns a unique number for foo
 const { value } = await installStorage.get<number>('foo'); // also gets the current value of foo
+await installStorage.update('foo', 'baz'); // replaces the value of foo in place; rejects if foo does not exist
 await installStorage.unset('foo'); // deletes foo
 /**
  * You can also send multiple commands at once,

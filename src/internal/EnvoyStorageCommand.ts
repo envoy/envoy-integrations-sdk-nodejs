@@ -17,7 +17,7 @@ export interface EnvoyStorageSetUniqueNumOptions {
 }
 
 export interface EnvoyBaseStorageCommand {
-  action: 'get' | 'set' | 'set_unique' | 'set_unique_num' | 'unset';
+  action: 'get' | 'set' | 'update' | 'set_unique' | 'set_unique_num' | 'unset';
   key: string;
 }
 
@@ -27,6 +27,11 @@ export interface EnvoyGetStorageCommand extends EnvoyBaseStorageCommand {
 
 export interface EnvoySetStorageCommand extends EnvoyBaseStorageCommand {
   action: 'set';
+  value: unknown;
+}
+
+export interface EnvoyUpdateStorageCommand extends EnvoyBaseStorageCommand {
+  action: 'update';
   value: unknown;
 }
 
@@ -53,6 +58,7 @@ export interface EnvoyListStorageCommand {
 type EnvoyStorageCommand =
   | EnvoyGetStorageCommand
   | EnvoySetStorageCommand
+  | EnvoyUpdateStorageCommand
   | EnvoySetUniqueStorageCommand
   | EnvoySetUniqueNumStorageCommand
   | EnvoyUnsetStorageCommand

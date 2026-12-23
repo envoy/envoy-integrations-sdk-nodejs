@@ -9,6 +9,7 @@ import {
   UNIQUE_OPTIONS_DEFAULT_SIZE,
 } from '../internal/EnvoyStorageCommand';
 import EnvoyStorageResult from '../internal/EnvoyStorageResult';
+import { EMPTY_STORAGE_ERROR_MESSAGE } from '../util/errorHandling';
 
 const DEFAULT_UNIQUE_OPTIONS: EnvoyStorageSetUniqueOptions = {
   chars: UNIQUE_OPTIONS_DEFAULT_CHARS,
@@ -37,6 +38,13 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
             const value = EnvoyPluginStoragePipelineMock.set(command.key, command.value, isGlobal);
             return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
           }
+          case 'update':
+            try {
+              const value = EnvoyPluginStoragePipelineMock.update(command.key, command.value, isGlobal);
+              return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+            } catch (err) {
+              return null;
+            }
           case 'set_unique':
             try {
               const value = EnvoyPluginStoragePipelineMock.setUnique(
@@ -105,6 +113,19 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
   static set<Value = unknown>(key: string, value: Value, isGlobal = false) {
     key = EnvoyPluginStoragePipelineMock.normalizeKey(key, isGlobal);
     EnvoyPluginStoragePipelineMock.unset(key);
+    EnvoyPluginStoragePipelineMock.storage[key] = value;
+    return value;
+  }
+
+  /**
+   * Throws if the key does not exist. As with `get`, a mock pipeline resolves a missing key to `null`,
+   * where the real API client rejects.
+   */
+  static update<Value = unknown>(key: string, value: Value, isGlobal = false) {
+    key = EnvoyPluginStoragePipelineMock.normalizeKey(key, isGlobal);
+    if (!Object.keys(EnvoyPluginStoragePipelineMock.storage).includes(key)) {
+      throw new Error(EMPTY_STORAGE_ERROR_MESSAGE);
+    }
     EnvoyPluginStoragePipelineMock.storage[key] = value;
     return value;
   }
