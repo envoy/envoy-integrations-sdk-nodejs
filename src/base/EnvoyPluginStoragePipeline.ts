@@ -64,8 +64,6 @@ export default class EnvoyPluginStoragePipeline {
    *
    * If the key does not exist, {@link execute} rejects with an error that `isEmptyStorageError` recognizes.
    * The pipeline is not a transaction, so its other commands are still applied.
-   *
-   * See {@link EnvoyPluginStorage.update} for when to use `set` instead.
    */
   update(key: string, value: unknown): EnvoyPluginStoragePipeline {
     return this.addCommand({ action: 'update', key, value });

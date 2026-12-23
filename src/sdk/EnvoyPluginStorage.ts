@@ -48,20 +48,10 @@ export default class EnvoyPluginStorage {
   /**
    * Replaces the value of an existing {@link EnvoyStorageItem} in place.
    *
-   * `set` deletes the item and creates a new one, so a concurrent `get` can find nothing in between.
-   * `update` has no such gap, which suits a key that is read while it is being rewritten.
-   * It does not merge concurrent writes: the last one wins.
+   * `set` deletes the item and creates a new one, so a concurrent `get` can miss it. `update` has no such gap.
+   * The item keeps its position in `list`, and a value reserved by `setUnique` or `setUniqueNum` stays reserved.
    *
-   * Rejects with an error that `isEmptyStorageError` recognizes if the key does not exist, and never creates it.
-   * An item deleted while the update is running can still resolve as updated.
-   *
-   * Keep using `set` when:
-   * - the key may not exist yet.
-   * - the item came from `setUnique` or `setUniqueNum` and its unique value should be released for reuse.
-   *   `update` leaves the old value reserved.
-   * - the item should count as new. `update` keeps its creation time, and so its position in `list`.
-   * - Envoy itself reads the key, such as `inviteCardNumber/<invite ID>`. Envoy can keep showing a QR code made from
-   *   the old value until the item is replaced.
+   * Rejects if the key does not exist. Use `isEmptyStorageError` to detect that.
    *
    * Wrapper for single pipeline update.
    */
