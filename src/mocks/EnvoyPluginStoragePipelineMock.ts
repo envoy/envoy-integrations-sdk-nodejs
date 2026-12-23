@@ -23,76 +23,75 @@ const DEFAULT_UNIQUE_NUM_OPTIONS: EnvoyStorageSetUniqueNumOptions = {
 
 export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePipeline {
   execute<Result extends EnvoyStorageResult = EnvoyStorageResult>(): Promise<Array<Result>> {
-    return Promise.resolve(
-      this.commands.map((command) => {
-        const isGlobal = !this.installId;
-        switch (command.action) {
-          case 'get': {
-            const value = EnvoyPluginStoragePipelineMock.get(command.key, isGlobal);
-            if (value === null) {
-              return null;
-            }
-            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-          }
-          case 'set': {
-            const value = EnvoyPluginStoragePipelineMock.set(command.key, command.value, isGlobal);
-            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-          }
-          case 'update':
-            try {
-              const value = EnvoyPluginStoragePipelineMock.update(command.key, command.value, isGlobal);
-              return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-            } catch (err) {
-              return null;
-            }
-          case 'set_unique':
-            try {
-              const value = EnvoyPluginStoragePipelineMock.setUnique(
-                command.key,
-                command as EnvoyStorageSetUniqueOptions,
-                isGlobal,
-              );
-              return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-            } catch (err) {
-              return null;
-            }
-          case 'set_unique_num': {
-            try {
-              const value = EnvoyPluginStoragePipelineMock.setUniqueNum(
-                command.key,
-                command as EnvoyStorageSetUniqueNumOptions,
-                isGlobal,
-              );
-              return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-            } catch (err) {
-              return null;
-            }
-          }
-          case 'unset': {
-            const value = EnvoyPluginStoragePipelineMock.unset(command.key, isGlobal);
-            if (value === null) {
-              return null;
-            }
-            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
-          }
-          case 'list':
-            return EnvoyPluginStoragePipelineMock.list(command.page);
-          default:
+    let missedUpdate = false;
+    const results = this.commands.map((command) => {
+      const isGlobal = !this.installId;
+      switch (command.action) {
+        case 'get': {
+          const value = EnvoyPluginStoragePipelineMock.get(command.key, isGlobal);
+          if (value === null) {
             return null;
+          }
+          return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
         }
-      }) as Array<Result>,
-    );
+        case 'set': {
+          const value = EnvoyPluginStoragePipelineMock.set(command.key, command.value, isGlobal);
+          return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+        }
+        case 'update':
+          try {
+            const value = EnvoyPluginStoragePipelineMock.update(command.key, command.value, isGlobal);
+            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+          } catch (err) {
+            missedUpdate = true;
+            return null;
+          }
+        case 'set_unique':
+          try {
+            const value = EnvoyPluginStoragePipelineMock.setUnique(
+              command.key,
+              command as EnvoyStorageSetUniqueOptions,
+              isGlobal,
+            );
+            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+          } catch (err) {
+            return null;
+          }
+        case 'set_unique_num': {
+          try {
+            const value = EnvoyPluginStoragePipelineMock.setUniqueNum(
+              command.key,
+              command as EnvoyStorageSetUniqueNumOptions,
+              isGlobal,
+            );
+            return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+          } catch (err) {
+            return null;
+          }
+        }
+        case 'unset': {
+          const value = EnvoyPluginStoragePipelineMock.unset(command.key, isGlobal);
+          if (value === null) {
+            return null;
+          }
+          return EnvoyPluginStoragePipelineMock.itemFromKeyValue(command.key, value);
+        }
+        case 'list':
+          return EnvoyPluginStoragePipelineMock.list(command.page);
+        default:
+          return null;
+      }
+    }) as Array<Result>;
+    // Like the real API client, reject only after every command has been applied.
+    return missedUpdate ? Promise.reject(new Error(EMPTY_STORAGE_ERROR_MESSAGE)) : Promise.resolve(results);
   }
 
   private static storage: Record<string, unknown> = {};
 
-  private static uniqueStringKeys = new Set<string>();
-
-  private static uniqueStringValues = new Set<string>();
-
-  private static uniqueNumberKeys = new Set<string>();
-
-  private static uniqueNumberValues = new Set<number>();
+  /**
+   * The unique value each key has reserved, which `update` can make different from its stored value.
+   */
+  private static reservedValues = new Map<string, unknown>();
 
   private static normalizeKey(key: string, isGlobal: boolean) {
     return isGlobal ? `global_${key}` : `install_${key}`;
@@ -112,14 +111,13 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
 
   static set<Value = unknown>(key: string, value: Value, isGlobal = false) {
     key = EnvoyPluginStoragePipelineMock.normalizeKey(key, isGlobal);
-    EnvoyPluginStoragePipelineMock.unset(key);
+    EnvoyPluginStoragePipelineMock.reservedValues.delete(key);
     EnvoyPluginStoragePipelineMock.storage[key] = value;
     return value;
   }
 
   /**
-   * Throws if the key does not exist. As with `get`, a mock pipeline resolves a missing key to `null`,
-   * where the real API client rejects.
+   * Throws if the key does not exist.
    */
   static update<Value = unknown>(key: string, value: Value, isGlobal = false) {
     key = EnvoyPluginStoragePipelineMock.normalizeKey(key, isGlobal);
@@ -139,16 +137,14 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
     }
     let value = EnvoyPluginStoragePipelineMock.makeUniqueString(chars, size);
     let numTries = 0;
-    while (EnvoyPluginStoragePipelineMock.uniqueStringValues.has(value)) {
+    while (EnvoyPluginStoragePipelineMock.isReserved(value)) {
       value = EnvoyPluginStoragePipelineMock.makeUniqueString(chars, size);
       // eslint-disable-next-line no-plusplus
       if (++numTries > 1000) {
         throw new Error('Max tries reached');
       }
     }
-    EnvoyPluginStoragePipelineMock.unset(key);
-    EnvoyPluginStoragePipelineMock.uniqueStringValues.add(value);
-    EnvoyPluginStoragePipelineMock.uniqueStringKeys.add(key);
+    EnvoyPluginStoragePipelineMock.reservedValues.set(key, value);
     EnvoyPluginStoragePipelineMock.storage[key] = value;
     return value;
   }
@@ -162,16 +158,14 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
     }
     let value = EnvoyPluginStoragePipelineMock.makeUniqueNumber(min, max);
     let numTries = 0;
-    while (EnvoyPluginStoragePipelineMock.uniqueNumberValues.has(value)) {
+    while (EnvoyPluginStoragePipelineMock.isReserved(value)) {
       value = EnvoyPluginStoragePipelineMock.makeUniqueNumber(min, max);
       // eslint-disable-next-line no-plusplus
       if (++numTries > 1000) {
         throw new Error('Max tries reached');
       }
     }
-    EnvoyPluginStoragePipelineMock.unset(key);
-    EnvoyPluginStoragePipelineMock.uniqueNumberValues.add(value);
-    EnvoyPluginStoragePipelineMock.uniqueNumberKeys.add(key);
+    EnvoyPluginStoragePipelineMock.reservedValues.set(key, value);
     EnvoyPluginStoragePipelineMock.storage[key] = value;
     return value;
   }
@@ -182,14 +176,7 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
       return null;
     }
     const value = EnvoyPluginStoragePipelineMock.storage[key];
-    if (EnvoyPluginStoragePipelineMock.uniqueStringKeys.has(key)) {
-      EnvoyPluginStoragePipelineMock.uniqueStringValues.delete(value as string);
-      EnvoyPluginStoragePipelineMock.uniqueStringKeys.delete(key);
-    }
-    if (EnvoyPluginStoragePipelineMock.uniqueNumberKeys.has(key)) {
-      EnvoyPluginStoragePipelineMock.uniqueNumberValues.delete(value as number);
-      EnvoyPluginStoragePipelineMock.uniqueNumberKeys.delete(key);
-    }
+    EnvoyPluginStoragePipelineMock.reservedValues.delete(key);
     delete EnvoyPluginStoragePipelineMock.storage[key];
     return value as Value;
   }
@@ -212,10 +199,11 @@ export default class EnvoyPluginStoragePipelineMock extends EnvoyPluginStoragePi
 
   static reset() {
     EnvoyPluginStoragePipelineMock.storage = {};
-    EnvoyPluginStoragePipelineMock.uniqueStringKeys.clear();
-    EnvoyPluginStoragePipelineMock.uniqueStringValues.clear();
-    EnvoyPluginStoragePipelineMock.uniqueNumberKeys.clear();
-    EnvoyPluginStoragePipelineMock.uniqueNumberValues.clear();
+    EnvoyPluginStoragePipelineMock.reservedValues.clear();
+  }
+
+  private static isReserved(value: unknown) {
+    return Array.from(EnvoyPluginStoragePipelineMock.reservedValues.values()).includes(value);
   }
 
   static makeUniqueString(chars: string, size: number) {

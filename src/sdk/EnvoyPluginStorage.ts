@@ -51,6 +51,12 @@ export default class EnvoyPluginStorage {
    * `set` deletes the item and creates a new one, so a concurrent `get` can miss it. `update` has no such gap.
    * The item keeps its position in `list`, and a value reserved by `setUnique` or `setUniqueNum` stays reserved.
    *
+   * Concurrent writes are last-one-wins, so two callers that each read a value and then `update` it can lose a change.
+   * An item that is deleted while `update` runs can still be reported as updated.
+   *
+   * Use `set` for a visitor's card number (`inviteCardNumber/<invite ID>`). Envoy caches the QR code image per item,
+   * so after `update` it can keep showing the code for the old number.
+   *
    * Rejects if the key does not exist. Use `isEmptyStorageError` to detect that.
    *
    * Wrapper for single pipeline update.

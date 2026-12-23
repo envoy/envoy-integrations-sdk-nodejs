@@ -155,8 +155,8 @@ const { value } = await installStorage.get<number>('foo'); // also gets the curr
 await installStorage.update('foo', 'baz'); // replaces the value of foo in place; rejects if foo does not exist
 await installStorage.unset('foo'); // deletes foo
 /**
- * You can also send multiple commands at once,
- * to be executed in the same transaction.
+ * You can also send multiple commands at once.
+ * They run in order, but not in a transaction: if the call rejects, some of them may still have been applied.
  * The response will be an array of the results of each command, in order.
  */
 const results = await installStorage.pipeline().set('foo1', 'bar').unset('foo2').get('foo3').execute();
